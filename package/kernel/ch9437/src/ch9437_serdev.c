@@ -13,6 +13,7 @@ static int ch9437_serdev_open(struct serdev_controller *ctrl)
 	struct ch9437_port *port = ctrl_to_port(ctrl);
 
 	port->opened = true;
+	ch9437_int_port_opened(port);
 	ch9437_kick(port->chip);
 	return 0;
 }
@@ -21,6 +22,7 @@ static void ch9437_serdev_close(struct serdev_controller *ctrl)
 {
 	struct ch9437_port *port = ctrl_to_port(ctrl);
 
+	ch9437_int_port_closed(port);
 	port->opened = false;
 }
 

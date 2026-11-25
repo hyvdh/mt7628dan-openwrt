@@ -72,6 +72,7 @@ static int ch9437_startup(struct uart_port *uport)
 	if (ret)
 		return ret;
 	port->opened = true;
+	ch9437_int_port_opened(port);
 	ch9437_kick(port->chip);
 	return 0;
 }
@@ -80,6 +81,7 @@ static void ch9437_shutdown(struct uart_port *uport)
 {
 	struct ch9437_port *port = to_chport(uport);
 
+	ch9437_int_port_closed(port);
 	port->opened = false;
 }
 

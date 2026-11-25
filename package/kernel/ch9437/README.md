@@ -14,7 +14,7 @@ L3 设备驱动层  ch9437-dev.ko: serdev 传输型驱动
    │            每个 /dev/<节点> 对应一个 CH9437 子串口
    ▼
 L2 串口提供层  ch9437.ko: 全轮询命令引擎 + serdev 控制器
-   │            500Kbps 主机链路 / 10ms 轮询 worker / 485 方向控制
+   │            500Kbps 主机链路 / INT#中断唤醒 + 100ms安全网轮询 / 485 方向控制
    ▼
 L1 硬件        MT7628 UART1 ←500Kbps→ CH9437 ← 各子串口 → 外设
 ```
@@ -35,11 +35,11 @@ L1 硬件        MT7628 UART1 ←500Kbps→ CH9437 ← 各子串口 → 外设
 
 | 参数 | 值 | 说明 |
 |------|---|------|
-| 主机链路波特率 | 500,000 bps | MT7628 分频 N=5 / CH9437 D=384，双方整数精确零误差 |
+| 主机链路波特率 | 500,000 bps | MT7628 分频 N=5 / CH9437 D=384，双方整数精确零误差。2.5M（N=1）和 1.25M（N=2）实测 bringup 均失败（CH9437 auto-baud 无响应）。如需更高吞吐需实现两步 bringup（先 500K 锁定再切换） |
 | CH9437 时钟 | 外部 16MHz 晶振 | 初始化时切换（需先使能 HSE 引脚） |
 | CH9437 基准时钟 | 192 MHz | 16MHz × 12 倍频 |
 | 主机链路 | UART1 @ 0x10000D00 | 16550 兼容，IRQ 21（未使用，见问题 7） |
-| CH9437 中断 INT# | 接 MT7628 GPIO0 (PIN30) | 预留（当前轮询架构未使用） |
+| CH9437 中断 INT# | 接 MT7628 GPIO0 (PIN30) = GPIO#11 (gpiochip0) | **已启用**：下降沿触发即时唤醒 poll worker（安全网轮询 100ms），带风暴保护 |
 
 ---
 
@@ -313,8 +313,9 @@ cat /dev/ttyCH3               # 读取数据
 &uart1 {
     compatible = "wch,ch9437f";
     status = "okay";
-    current-speed = <500000>;        /* 主机链路波特率 */
+    current-speed = <500000>;         /* 主机链路波特率（500K = 双侧零误差，实测唯一可靠档；1.25M/2.5M bringup 均失败） */
     wch,external-clock;              /* 使用外部 16MHz 晶振 */
+    ch9437-int-gpios = <&gpio0 11 GPIO_ACTIVE_LOW>;  /* INT# → 专用GPIO(b29) = GPIO#11, 下降沿 */
     #address-cells = <1>;
     #size-cells = <0>;
 
@@ -379,7 +380,7 @@ scp build_dir/.../ch9437-1.0/ch9437.ko root@192.168.50.1:/tmp/
 ssh root@192.168.50.1 "rmmod ch9437; insmod /tmp/ch9437.ko"
 ```
 
-重新探测安全：芯片保持 500K 锁定，0x55 自动波特率重发被忽略，HSE/时钟切换等操作幂等。
+重新探测安全：芯片保持主机波特率锁定（0x55 自动波特率重发被忽略），HSE/时钟切换等操作幂等。
 
 ---
 
@@ -407,7 +408,7 @@ package/kernel/ch9437-dev/           kmod-ch9437-dev (L3 传输)
 
 | 指标 | 值 |
 |------|---|
-| 主机链路波特率 | 500 Kbps（可配置，最大 2.5M） |
+| 主机链路波特率 | 500 Kbps（DT 可配置；1.25M/2.5M 实测 bringup 失败——CH9437 auto-baud 在高速率下不响应） |
 | 子串口波特率范围 | 3600 ~ 12 Mbps（4 位小数分频） |
 | 每通道 RX FIFO | 2048 字节 |
 | 每通道 TX FIFO | 1536 字节 |
@@ -423,7 +424,7 @@ package/kernel/ch9437-dev/           kmod-ch9437-dev (L3 传输)
 
 | 项目 | 说明 |
 |------|------|
-| 轮询延迟 | 最高 10ms（poll_ms 可调至 1ms，代价是 CPU 占用上升） |
-| CH9437 INT# 未使用 | 板上已接 GPIO0 (PIN30)，可作为轮询唤醒触发（降低延迟和 CPU 占用） |
+| 轮询延迟 | INT# 中断唤醒（<100µs）；无 INT 时退回轮询（poll_ms 可调，默认 10ms） |
+| CH9437 INT# 已启用 | DT 配置 `ch9437-int-gpios`；子串口 IER.IERECV 随 port open 使能；poll worker 读 IIR 清中断标志；风暴保护（1秒>2000次自动禁IRQ退回轮询） |
 | AB 双槽固件 | 需用 `mt7628dan_config/ab.diffconfig` 单独构建 |
-| 500K 带宽 | 7 通道共享约 400K 有效吞吐；若 WS63 需持续 460800 可改 DT current-speed 为 2500000 |
+| 500K 带宽 | 7 通道共享约 400K 有效吞吐。1.25M/2.5M 实测 bringup 均失败（CH9437 auto-baud 无响应）。如需更高吞吐需实现两步 bringup：先以 500K 完成自动波特率锁定和链路建立，再通过寄存器命令切换到高速运行 |

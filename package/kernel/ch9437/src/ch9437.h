@@ -8,6 +8,8 @@
 #include <linux/spinlock.h>
 #include <linux/wait.h>
 #include <linux/workqueue.h>
+#include <linux/gpio/consumer.h>
+#include <linux/interrupt.h>
 #include <linux/serdev.h>
 #include <linux/serial.h>
 #include <linux/serial_core.h>
@@ -43,7 +45,8 @@
 #define CH9437_URBR		0x00
 #define CH9437_UTHR		0x00
 #define CH9437_UIER		0x01
-#define CH9437_UFCR		0x02
+#define CH9437_UFCR		0x02	/* write=FCR, read=IIR (16550 standard) */
+#define CH9437_UIIR		0x02	/* same address as UFCR: read returns IIR */
 #define CH9437_ULCR		0x03
 #define CH9437_UMCR		0x04
 #define CH9437_ULSR		0x05
@@ -62,6 +65,11 @@
 /* mux pin function addresses: TNOW0-7 = 2..9, GPIO0-15 = 26..41 */
 #define CH9437_MUX_TNOW(n)	(2 + (n))
 #define CH9437_MUX_GPIO(n)	(26 + (n))
+/* INT# output pin (datasheet 8.10: mux addr 1, active-low push-pull) */
+#define CH9437_MUX_INT		1
+
+/* sub-uart IER bits (datasheet 7.1) */
+#define CH9437_IER_RX		0x01	/* IERECV: receive data interrupt */
 
 /* sub-uart LSR bits (datasheet 7.1) */
 #define CH9437_LSR_TEMT		0x40
@@ -105,6 +113,14 @@ struct ch9437_chip {
 	bool ext_clock;
 	unsigned int poll_ms;
 
+	/* INT# interrupt wakeup (optional, DT property ch9437-int-gpios) */
+	struct gpio_desc *int_gpio;
+	int int_irq;
+	bool int_active;		/* INT successfully requested */
+	unsigned long int_count;	/* total ISR invocations */
+	unsigned long int_storm_ts;	/* jiffies at storm detect start */
+	unsigned int int_storm_cnt;	/* interrupts within storm window */
+
 	/* command engine: fully polled, strictly serialized */
 	struct mutex cmd_lock;
 
@@ -142,6 +158,8 @@ int ch9437_set_baud(struct ch9437_chip *chip, int ch, unsigned int baud);
 int ch9437_port_drained(struct ch9437_port *port, int timeout_ms);
 void ch9437_kick(struct ch9437_chip *chip);
 void ch9437_rs485_apply(struct ch9437_port *port, bool enable);
+void ch9437_int_port_opened(struct ch9437_port *port);
+void ch9437_int_port_closed(struct ch9437_port *port);
 
 /* ch9437_tty.c */
 int ch9437_tty_init(void);

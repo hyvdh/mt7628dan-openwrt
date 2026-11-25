@@ -9,7 +9,7 @@ Signed-off-by: Gabor Juhos <juhosg@openwrt.org>
 ---
  drivers/mtd/mtdcore.c | 10 ++++++++++
  1 file changed, 10 insertions(+)
-
+ 
 --- a/drivers/mtd/mtdcore.c
 +++ b/drivers/mtd/mtdcore.c
 @@ -41,6 +41,7 @@

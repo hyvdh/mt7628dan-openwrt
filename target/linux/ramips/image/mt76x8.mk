@@ -499,8 +499,8 @@ TARGET_DEVICES += mt7628dan_dev
 define Device/mt7628dan_dev_ab
   DTS := MT7628DAN-DEV-AB
   BLOCKSIZE := 4k
-  IMAGE_SIZE := 3776k
-  DEVICE_TITLE := Custom MT7628DAN-DEV (A/B dual slot, 8MB SPI)
+  IMAGE_SIZE := 4096k
+  DEVICE_TITLE := Custom MT7628DAN-DEV (A/B dual slot + 4MB voice, 16MB SPI)
   SUPPORTED_DEVICES := custom,mt7628dan-dev
 endef
 TARGET_DEVICES += mt7628dan_dev_ab

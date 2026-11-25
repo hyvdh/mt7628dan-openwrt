@@ -11,6 +11,16 @@ CONFIG_KERNEL_MAGIC_SYSRQ=y
 CONFIG_PACKAGE_kmod-ch9437=y
 CONFIG_PACKAGE_kmod-ch9437-dev=y
 
+# U-Boot env 工具(调试板上也可手动切槽/查 env)
+CONFIG_PACKAGE_uboot-envtools=y
+
+# HTTPS/TLS 栈: 协议 V3.0 要求 HTTPS 下载 + MQTT over TLS(8883)
+CONFIG_PACKAGE_libustream-mbedtls=y
+CONFIG_PACKAGE_ca-bundle=y
+
+# hydg02 主应用
+CONFIG_PACKAGE_hydg02=y
+
 # EC200A 4G 模组: USB host 栈 + option 串口驱动 + ECM 数据通路
 # (EC200A 仅支持 ECM/RNDIS 网卡模式, 不支持 QMI, 见 AT 手册 AT+QCFG="usbnet")
 CONFIG_PACKAGE_kmod-usb2=y

@@ -12,6 +12,18 @@ CONFIG_SQUASHFS_XZ=y
 CONFIG_PACKAGE_kmod-ch9437=y
 CONFIG_PACKAGE_kmod-ch9437-dev=y
 
+# A/B 槽位切换: fw_setenv 更新 boot_slot/slot_x_stable/slot_x_try
+CONFIG_PACKAGE_uboot-envtools=y
+
+# HTTPS/TLS 栈: 协议 V3.0 要求 HTTPS 下载(证书链校验) + MQTT over TLS(8883)
+# libustream-mbedtls 拉入 libmbedtls(2.16.12) — uclient-fetch HTTPS 与
+# hydg02 应用(动态链接 MQTT TLS)共用; ca-bundle 提供系统根证书
+CONFIG_PACKAGE_libustream-mbedtls=y
+CONFIG_PACKAGE_ca-bundle=y
+
+# hydg02 主应用 (initcall 框架 + MQTT + OTA + 国密)
+CONFIG_PACKAGE_hydg02=y
+
 # EC200A 4G 模组: USB host 栈 + option 串口驱动 + ECM 数据通路
 # (EC200A 仅支持 ECM/RNDIS 网卡模式, 不支持 QMI, 见 AT 手册 AT+QCFG="usbnet")
 CONFIG_PACKAGE_kmod-usb2=y

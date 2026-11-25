@@ -281,6 +281,17 @@ static int ch9437_bringup(struct ch9437_chip *chip)
 		}
 	}
 
+	/*
+	 * Enable the INT# output pin on the CH9437 (datasheet 8.1:
+	 * active-low push-pull, 8 sub-uarts share one pin; 8.10:
+	 * IO_SEL mux address 1 = INT).  Sub-uart IER.IERECV is set
+	 * per-channel on port open (ch9437_int_port_opened).
+	 */
+	ret = ch9437_io_sel_raw(chip, CH9437_IOSEL_SET_MUX,
+				CH9437_MUX_INT, 1);
+	if (ret)
+		dev_warn(chip->dev, "INT# pin enable failed: %d\n", ret);
+
 	/* per channel defaults + rs485 configuration */
 	for (ch = 1; ch <= CH9437_NPORTS; ch++) {
 		port = &chip->ports[ch];
@@ -523,6 +534,68 @@ void ch9437_kick(struct ch9437_chip *chip)
 }
 
 /* ------------------------------------------------------------------ */
+/* INT# interrupt wakeup (optional, DT: ch9437-int-gpios)             */
+/*                                                                     */
+/* CH9437 INT# is active-low push-pull, shared by 8 sub-uarts          */
+/* (datasheet 8.1).  Sub-uart IER.IERECV must be set for INT# to      */
+/* assert on data arrival.  Reading sub-uart IIR clears the pending    */
+/* interrupt; the chip temporarily releases INT# after each status    */
+/* read and re-asserts if more sources are pending.  The ISR only     */
+/* schedules the existing poll worker immediately.                    */
+/* ------------------------------------------------------------------ */
+
+static irqreturn_t ch9437_int_isr(int irq, void *dev_id)
+{
+	struct ch9437_chip *chip = dev_id;
+
+	chip->int_count++;
+
+	/* storm guard: >2000 interrupts in one second with no data
+	 * means INT# is stuck or misbehaving -- disable and fall
+	 * back to pure polling */
+	if (time_is_before_jiffies(chip->int_storm_ts + HZ)) {
+		/* outside storm window: reset counter */
+		chip->int_storm_ts = jiffies;
+		chip->int_storm_cnt = 0;
+	}
+	if (++chip->int_storm_cnt > 2000) {
+		dev_err_ratelimited(chip->dev,
+			"INT# storm (%u in 1s), disabling IRQ\n",
+			chip->int_storm_cnt);
+		disable_irq_nosync(chip->int_irq);
+		chip->int_active = false;
+		return IRQ_HANDLED;
+	}
+
+	mod_delayed_work(system_wq, &chip->poll_work, 0);
+	return IRQ_HANDLED;
+}
+
+/* Enable sub-uart receive interrupt so INT# asserts on data arrival */
+void ch9437_int_port_opened(struct ch9437_port *port)
+{
+	struct ch9437_chip *chip = port->chip;
+	u8 ier = CH9437_IER_RX;
+
+	if (chip->int_gpio)
+		ch9437_reg_write(chip,
+				 ch9437_ureg(port->ch, CH9437_UIER),
+				 &ier, 1);
+}
+
+/* Disable sub-uart receive interrupt */
+void ch9437_int_port_closed(struct ch9437_port *port)
+{
+	struct ch9437_chip *chip = port->chip;
+	u8 ier = 0;
+
+	if (chip->int_gpio)
+		ch9437_reg_write(chip,
+				 ch9437_ureg(port->ch, CH9437_UIER),
+				 &ier, 1);
+}
+
+/* ------------------------------------------------------------------ */
 /* poll worker                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -571,6 +644,17 @@ static void ch9437_poll(struct work_struct *work)
 			if (ch9437_cmd_exec(chip, f, 5, chip->rbr_buf, len)
 			    == len)
 				ch9437_dispatch_rx(port, chip->rbr_buf, len);
+
+			/* read IIR to clear the sub-uart interrupt flag
+			 * (datasheet 8.1: INT# releases after status read,
+			 * re-asserts if more sources pending) */
+			if (chip->int_gpio) {
+				u8 iir;
+
+				ch9437_reg_read(chip,
+					ch9437_ureg(ch, CH9437_UIIR),
+					&iir, 1);
+			}
 		}
 
 		/* tx: push pending data into sub uart fifo */
@@ -741,6 +825,42 @@ static int ch9437_probe(struct platform_device *pdev)
 	ret = ch9437_bringup(chip);
 	if (ret)
 		goto err_free;
+
+	/* optional INT# interrupt wakeup (DT: ch9437-int-gpios) */
+	chip->int_gpio = devm_gpiod_get_optional(&pdev->dev,
+						 "ch9437-int", GPIOD_IN);
+	if (IS_ERR(chip->int_gpio)) {
+		dev_warn(&pdev->dev, "INT# GPIO request failed: %ld\n",
+			 PTR_ERR(chip->int_gpio));
+		chip->int_gpio = NULL;
+	} else if (chip->int_gpio) {
+		chip->int_irq = gpiod_to_irq(chip->int_gpio);
+		if (chip->int_irq < 0) {
+			dev_warn(&pdev->dev, "INT# GPIO to IRQ failed\n");
+			chip->int_gpio = NULL;
+		} else {
+			ret = devm_request_irq(&pdev->dev, chip->int_irq,
+					       ch9437_int_isr,
+					       IRQF_TRIGGER_FALLING,
+					       "ch9437-int", chip);
+			if (ret) {
+				dev_warn(&pdev->dev,
+					 "INT# IRQ request failed: %d\n", ret);
+				chip->int_gpio = NULL;
+			} else {
+				chip->int_active = true;
+				/* INT provides immediate wakeup: extend the
+				 * safety-net polling interval to reduce
+				 * idle CPU cost (module param overrides) */
+				if (poll_ms == 10)
+					chip->poll_ms = 100;
+				dev_info(&pdev->dev,
+					 "INT# wakeup active (irq %d), poll interval %ums\n",
+					 chip->int_irq, chip->poll_ms);
+			}
+		}
+	}
+
 	for (ch = 1; ch <= CH9437_NPORTS; ch++) {
 		port = &chip->ports[ch];
 		if (!port->np)
@@ -784,6 +904,16 @@ static int ch9437_remove(struct platform_device *pdev)
 
 	cancel_delayed_work_sync(&chip->poll_work);
 	ch9437_hw_wr(chip, UART_IER, 0);
+
+	/* disable all sub-uart IERs to release INT# */
+	for (ch = 1; ch <= CH9437_NPORTS; ch++) {
+		u8 ier = 0;
+
+		ch9437_reg_write(chip, ch9437_ureg(ch, CH9437_UIER),
+				 &ier, 1);
+	}
+	if (chip->int_irq > 0)
+		devm_free_irq(&pdev->dev, chip->int_irq, chip);
 
 	for (ch = 1; ch <= CH9437_NPORTS; ch++) {
 		port = &chip->ports[ch];

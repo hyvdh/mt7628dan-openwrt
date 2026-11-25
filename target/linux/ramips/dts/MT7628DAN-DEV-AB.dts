@@ -1,26 +1,48 @@
 /dts-v1/;
 
 /*
- * MT7628DAN-DEV A/B 双槽变体(生产):
- *   槽A firmware_a @0x50000, 4MB    —— U-Boot AB_SLOT_A_ADDR(0xBC050000)
- *   槽B firmware_b @0x450000, 3776K —— U-Boot AB_SLOT_B_ADDR(0xBC450000)
+ * MT7628DAN-DEV A/B 双槽变体(生产, 16MB flash):
+ *   槽A firmware_a @0x50000,  4.3MB(0x450000) —— U-Boot AB_SLOT_A_ADDR(0xBC050000)
+ *   槽B firmware_b @0x4A0000, 4.3MB(0x450000) —— U-Boot AB_SLOT_B_ADDR(0xBC4A0000)
+ *   语音 voice     @0x8F0000, 4MB —— JFFS2, 独立于双槽, OTA 后语音保留
+ *       (voice 分区严格专用语音文件, 不得挪作其他功能)
+ *   预留 reserved  @0xCF0000, 3136K —— 用途待定
  * 两槽均带 denx,uimage, mtdsplit 在各自槽内自动切分 kernel/rootfs/rootfs_data
+ *
+ * 根文件系统选择: bootargs 不写死 root=(双槽 mtd 序号随对端槽内容漂移,
+ * 如对端槽损坏未切分时序号前移)。U-Boot 启动时注入 "ab_slot=A/B" 到
+ * bootargs, 内核按槽位名(firmware_a/b)选择对应槽内的 rootfs 分区,
+ * 见 files-4.14/arch/mips/ralink/of.c 与 u-boot lib_mips/ab_slot.c。
+ * 槽位切换经 fw_setenv 更新 env(见其注释)
  */
 #include "MT7628DAN-DEV.dtsi"
 
 / {
+	chosen {
+		bootargs = "console=ttyS0,57600 rootwait";
+	};
 };
 
 &partitions {
 	partition@50000 {
 		compatible = "denx,uimage";
 		label = "firmware_a";
-		reg = <0x50000 0x400000>;
+		reg = <0x50000 0x450000>;
 	};
 
-	partition@450000 {
+	partition@4a0000 {
 		compatible = "denx,uimage";
 		label = "firmware_b";
-		reg = <0x450000 0x3b0000>;
+		reg = <0x4a0000 0x450000>;
+	};
+
+	partition@8f0000 {
+		label = "voice";
+		reg = <0x8f0000 0x400000>;
+	};
+
+	partition@cf0000 {
+		label = "reserved";
+		reg = <0xcf0000 0x310000>;
 	};
 };

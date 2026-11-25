@@ -41,17 +41,21 @@
 			#address-cells = <1>;
 			#size-cells = <1>;
 
-			partition@0 {
-				label = "u-boot";
-				reg = <0x0 0x30000>;
-				read-only;
-			};
+		partition@0 {
+			label = "u-boot";
+			reg = <0x0 0x30000>;
+			/* 只读: U-Boot 永不通过 OTA 升级(协议决定)。
+			 * 紧急修复通道: U-Boot 启动菜单 7(Serial)/9(TFTP) 自写,
+			 * 或外部编程器。factory 保持只读保护校准数据。 */
+			read-only;
+		};
 
-			partition@30000 {
-				label = "u-boot-env";
-				reg = <0x30000 0x10000>;
-				read-only;
-			};
+		partition@30000 {
+			label = "u-boot-env";
+			reg = <0x30000 0x10000>;
+			/* 可写: A/B 槽位切换(boot_slot/slot_x_stable/slot_x_try)
+			 * 由 Linux 侧 fw_setenv 更新, U-Boot CFG_ENV_SIZE=0x1000 */
+		};
 
 			factory: partition@40000 {
 				label = "factory";
@@ -77,12 +81,18 @@
  * 485方向: 串口2 = TNOW2(PIN1, 硬件自动);
  *          串口6 = GPIO5(PIN3, 软件手动, TNOW4 属于UART4 不可用于UART6)。
  * 无设备子节点的通道回落为 /dev/ttyCHn 调试口。
+ *
+ * 主机链路 500Kbps = 双方整数精确零误差（实测唯一可靠档）:
+ *   MT7628 UART1: N = 40MHz/(16*500K) = 5, CH9437: D = 192MHz/500K = 384。
+ *   2.5M (N=1) 和 1.25M (N=2) 实测 bringup 均失败 (CH9437 auto-baud 无响应)。
+ *   如需更高吞吐需实现两步 bringup (先 500K 锁定再切换到高速运行)。
  */
 &uart1 {
 	compatible = "wch,ch9437f";
 	status = "okay";
 	current-speed = <500000>;
 	wch,external-clock;
+	ch9437-int-gpios = <&gpio0 11 GPIO_ACTIVE_LOW>;
 	#address-cells = <1>;
 	#size-cells = <0>;
 

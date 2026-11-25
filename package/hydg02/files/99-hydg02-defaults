@@ -1,0 +1,12 @@
+#!/bin/sh
+# hydg02 首启默认配置 (每个全新 overlay 执行一次 = 每个新槽首启)
+
+# LAN 固定 192.168.50.1 (AB 双槽统一默认地址)
+uci set network.lan.ipaddr='192.168.50.1'
+uci set network.lan.netmask='255.255.255.0'
+uci commit network
+
+# 开机自启 (镜像内置包需显式 enable)
+/etc/init.d/hydg02 enable
+
+exit 0

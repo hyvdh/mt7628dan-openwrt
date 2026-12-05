@@ -167,6 +167,11 @@
 		#sound-dai-cells = <0>;
 		mclk-from-bclk;
 		dac-volume = <192>;
+		/* ADC VOLUME reg default 0x00 = -95.5 dB MUTED: without
+		 * this every boot starts with a dead-silent capture path
+		 * (ADC digitizes pure zeros until a mixer write).  191 =
+		 * 0 dB, same TLV scale as the DAC value above. */
+		adc-volume = <191>;
 	};
 };
 

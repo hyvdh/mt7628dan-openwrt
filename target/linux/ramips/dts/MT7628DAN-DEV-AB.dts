@@ -6,7 +6,9 @@
  *   槽B firmware_b @0x4A0000, 4.3MB(0x450000) —— U-Boot AB_SLOT_B_ADDR(0xBC4A0000)
  *   语音 voice     @0x8F0000, 4MB —— JFFS2, 独立于双槽, OTA 后语音保留
  *       (voice 分区严格专用语音文件, 不得挪作其他功能)
- *   预留 reserved  @0xCF0000, 3136K —— 用途待定
+ *   平台配置 platform-conf @0xCF0000, 512K(8擦除块; JFFS2内核最少5块) ——
+ *       JFFS2, 跨槽共享, 存平台下发配置(trig.state/led.state), OTA 后保留
+ *   预留 reserved  @0xD70000, 2560K —— 用途待定
  * 两槽均带 denx,uimage, mtdsplit 在各自槽内自动切分 kernel/rootfs/rootfs_data
  *
  * 根文件系统选择: bootargs 不写死 root=(双槽 mtd 序号随对端槽内容漂移,
@@ -42,7 +44,12 @@
 	};
 
 	partition@cf0000 {
+		label = "platform-conf";
+		reg = <0xcf0000 0x80000>;
+	};
+
+	partition@d70000 {
 		label = "reserved";
-		reg = <0xcf0000 0x310000>;
+		reg = <0xd70000 0x280000>;
 	};
 };

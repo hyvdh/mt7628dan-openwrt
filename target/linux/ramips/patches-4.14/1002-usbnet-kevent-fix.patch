@@ -1,0 +1,13 @@
+--- a/drivers/net/usb/usbnet.c	2026-12-02 00:23:50.457234912 +0800
++++ b/drivers/net/usb/usbnet.c	2026-12-02 00:23:50.466058522 +0800
+@@ -467,8 +467,8 @@
+ {
+ 	set_bit (work, &dev->flags);
+ 	if (!schedule_work (&dev->kevent)) {
+-		if (net_ratelimit())
+-			netdev_err(dev->net, "kevent %d may have been dropped\n", work);
++		/* HY-DG02: downgrade false positive to debug */
++		netdev_dbg(dev->net, "kevent %d already queued\n", work);
+ 	} else {
+ 		netdev_dbg(dev->net, "kevent %d scheduled\n", work);
+ 	}

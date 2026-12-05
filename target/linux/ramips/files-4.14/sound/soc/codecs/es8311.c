@@ -716,6 +716,44 @@ static int es8311_regs_init(struct snd_soc_component *component)
 	struct es8311_priv *es8311 = snd_soc_component_get_drvdata(component);
 	/* bit7 of REG01: 0 = mclk from pin, 1 = mclk from bclk */
 	u8 reg01 = es8311->mclk_from_bclk ? 0xB0 : 0x30;
+	unsigned int reg0d;
+
+	/*
+	 * Warm-reboot fast path: the previous session's
+	 * es8311_pcm_shutdown left the codec in the pop-free idle
+	 * (REG0D = 0x01, VMID weakly biased).  The soft reset below
+	 * collapses VMID and thumps the always-on amplifier.  Skip
+	 * the reset and the analog power-down when the codec is
+	 * already idling in that state; cold boot (chip default,
+	 * nothing charged) and crashed states take the full init.
+	 */
+	if (snd_soc_component_read(component, ES8311_SYSTEM_REG0D,
+				   &reg0d) == 0 && reg0d == 0x01) {
+		dev_info(component->dev,
+			 "es8311 warm boot: pop-free idle kept (REG0D=0x01)\n");
+		/* digital/clock config only, idempotent; no REGFA reset,
+		 * no REG00 0x1F reset strobe, no REG0D analog write */
+		snd_soc_component_write(component, ES8311_GP_REG45, 0x00);
+		snd_soc_component_write(component,
+					ES8311_CLK_MANAGER_REG01, reg01 | 0x0F);
+		snd_soc_component_write(component,
+					ES8311_CLK_MANAGER_REG02, 0x00);
+		snd_soc_component_write(component,
+					ES8311_CLK_MANAGER_REG03, 0x10);
+		snd_soc_component_write(component,
+					ES8311_CLK_MANAGER_REG04, 0x10);
+		snd_soc_component_write(component,
+					ES8311_CLK_MANAGER_REG05, 0x00);
+		snd_soc_component_write(component, ES8311_SYSTEM_REG0B, 0x00);
+		snd_soc_component_write(component, ES8311_SYSTEM_REG0C, 0x00);
+		snd_soc_component_write(component, ES8311_SYSTEM_REG10, 0x1F);
+		snd_soc_component_write(component, ES8311_SYSTEM_REG11, 0x7F);
+		snd_soc_component_write(component, ES8311_RESET_REG00, 0x80);
+		snd_soc_component_write(component, ES8311_ADC_REG1C, 0x6A);
+		snd_soc_component_update_bits(component, ES8311_SYSTEM_REG14,
+					      0x30, 0x10);
+		return 0;
+	}
 
 	/* reset codec */
 	snd_soc_component_write(component, ES8311_I2C_REGFA, 0x01);
@@ -942,10 +980,23 @@ static int es8311_i2c_probe(struct i2c_client *i2c_client,
 
 static void es8311_i2c_shutdown(struct i2c_client *client)
 {
-	struct es8311_priv *es8311 = (struct es8311_priv *)i2c_get_clientdata(client);
-
-	/* Need to reset anc clear all registers for reboot */
-	snd_soc_component_write(es8311->component, ES8311_I2C_REGFA, 0x01);
+	/*
+	 * Reboot pop fix: intentionally write NOTHING.
+	 *
+	 * Board measurements (always-on amplifier, cap-coupled output):
+	 * every deliberate analog register write at shutdown thumps --
+	 * the original REGFA soft reset collapses the live analog in one
+	 * step, and a direct REG0D=0x00 (VMID off) discharges the VMID
+	 * capacitor through the output into the amp (PDN_DAC isolation
+	 * does not help; bit3/VREF toggles are silent, VMIDSEL 1->0 is
+	 * the audible one).  The stream-close path already leaves the
+	 * codec in the silent weak-bias idle (REG0D=0x01).  Let the
+	 * machine reset drop all supply rails simultaneously -- no
+	 * differential transient to amplify -- and let the next boot's
+	 * regs_init warm path (REG0D==0x01) skip the reset and re-init
+	 * silently, or take the cold path on a power-cycled codec.
+	 */
+	(void)client;
 }
 
 static const struct i2c_device_id es8311_i2c_id[] = {

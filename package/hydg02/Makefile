@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hydg02
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=1
+PKG_RELEASE:=20
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 # 源码在仓库内 hydg02/ 目录 (openwrt 树的兄弟目录)
@@ -37,6 +37,7 @@ define Build/Prepare
 	$(CP) $(HYDG02_SRC)/sal $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/pal $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/net $(PKG_BUILD_DIR)/
+	$(CP) -r $(HYDG02_SRC)/common $(PKG_BUILD_DIR)/
 	$(CP) -r $(HYDG02_SRC)/subsystems $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/include $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/Makefile $(PKG_BUILD_DIR)/
@@ -59,6 +60,11 @@ define Package/hydg02/install
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) $(HYDG02_SRC)/files/hydg02.init $(1)/etc/init.d/hydg02
+
+	$(INSTALL_DIR) $(1)/etc/hydg02
+	$(INSTALL_CONF) $(HYDG02_SRC)/files/hydg02.conf $(1)/etc/hydg02/hydg02.conf
+	$(INSTALL_DIR) $(1)/etc/platform-conf
+	$(INSTALL_DATA) $(HYDG02_SRC)/files/ca.pem $(1)/etc/hydg02/ca.pem
 
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/99-hydg02-defaults $(1)/etc/uci-defaults/

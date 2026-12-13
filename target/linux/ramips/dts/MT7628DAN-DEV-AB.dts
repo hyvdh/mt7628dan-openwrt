@@ -39,7 +39,7 @@
 	};
 
 	partition@8f0000 {
-		label = "voice";
+		label = "voice-led";
 		reg = <0x8f0000 0x400000>;
 	};
 

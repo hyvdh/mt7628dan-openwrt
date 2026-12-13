@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hydg02
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=20
+PKG_RELEASE:=36
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 # 源码在仓库内 hydg02/ 目录 (openwrt 树的兄弟目录)
@@ -40,6 +40,8 @@ define Build/Prepare
 	$(CP) -r $(HYDG02_SRC)/common $(PKG_BUILD_DIR)/
 	$(CP) -r $(HYDG02_SRC)/subsystems $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/include $(PKG_BUILD_DIR)/
+	$(CP) -r $(HYDG02_SRC)/opus $(PKG_BUILD_DIR)/
+	$(CP) -r $(HYDG02_SRC)/minimp3 $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/Makefile $(PKG_BUILD_DIR)/
 	$(CP) $(HYDG02_SRC)/initcall.lds $(PKG_BUILD_DIR)/
 	$(FIND) $(PKG_BUILD_DIR) -name "*.o" -delete
@@ -68,6 +70,12 @@ define Package/hydg02/install
 
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/99-hydg02-defaults $(1)/etc/uci-defaults/
+
+	# WireGuard VPN (量产: 密钥由 MQTT 下发)
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) $(HYDG02_SRC)/files/wireguard.init $(1)/etc/init.d/wireguard
+	$(INSTALL_DIR) $(1)/etc/wireguard
+	$(INSTALL_CONF) $(HYDG02_SRC)/files/wg0.conf.template $(1)/etc/wireguard/wg0.conf
 endef
 
 $(eval $(call BuildPackage,hydg02))

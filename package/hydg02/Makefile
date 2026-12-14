@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hydg02
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=36
+PKG_RELEASE:=43
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 # 源码在仓库内 hydg02/ 目录 (openwrt 树的兄弟目录)

@@ -99,6 +99,8 @@ preinit_config_board() {
 }
 
 preinit_ip() {
+	# 生产: failsafe 已禁 → failsafe 网络 (board_detect+jshn
+	# + swconfig) 纯属浪费, 跳过
 	[ "$pi_preinit_no_failsafe" = "y" ] && return
 
 	# if the preinit interface isn't specified and ifname is set in

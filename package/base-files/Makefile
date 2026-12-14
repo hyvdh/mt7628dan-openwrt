@@ -87,6 +87,9 @@ define ImageConfigOptions
 	echo 'pi_preinit_net_messages="$(CONFIG_TARGET_PREINIT_SHOW_NETMSG)"' >>$(1)/lib/preinit/00_preinit.conf
 	echo 'pi_preinit_no_failsafe_netmsg="$(CONFIG_TARGET_PREINIT_SUPPRESS_FAILSAFE_NETMSG)"' >>$(1)/lib/preinit/00_preinit.conf
 	echo 'pi_preinit_no_failsafe="$(CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE)"' >>$(1)/lib/preinit/00_preinit.conf
+	# HY 生产: 固定禁用 preinit failsafe (省 2s 等待 + failsafe 网络探测;
+	# 恢复路径 = AB 槽 fw_setenv, 无需串口 failsafe)
+	echo 'pi_preinit_no_failsafe="y"' >>$(1)/lib/preinit/00_preinit.conf
 endef
 
 define Build/Prepare

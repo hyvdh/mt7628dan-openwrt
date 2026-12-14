@@ -82,10 +82,10 @@ fs_wait_for_key () {
 
 failsafe_wait() {
 	FAILSAFE=
-	[ "$pi_preinit_no_failsafe" = "y" ] && {
-		fs_wait_for_key "" "" $fs_failsafe_wait_timeout
-		return
-	}
+	# 生产 (pi_preinit_no_failsafe=y): 整体跳过 — 原代码仍等
+	# debug 键超时 (fs_wait_for_key sleep 循环), 白耗 2s;
+	# AB 槽 fw_setenv 提供恢复路径, 无需串口 failsafe
+	[ "$pi_preinit_no_failsafe" = "y" ] && return
 	grep -q 'failsafe=' /proc/cmdline && FAILSAFE=true && export FAILSAFE
 	if [ "$FAILSAFE" != "true" ]; then
 		pi_failsafe_net_message=true

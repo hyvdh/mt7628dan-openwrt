@@ -9,4 +9,8 @@ uci commit network
 # 开机自启 (镜像内置包需显式 enable)
 /etc/init.d/hydg02 enable
 
+# syslog 环形 64→256KB (启动期日志不被运行日志滚动, 排障需要)
+uci set system.@system[0].log_size='256'
+uci commit system
+
 exit 0

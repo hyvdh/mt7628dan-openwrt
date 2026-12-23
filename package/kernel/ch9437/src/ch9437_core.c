@@ -528,6 +528,26 @@ again:
 	return -ETIMEDOUT;
 }
 
+/* RS485 TX drain: 等待物理发送完成, 立即释放 GPIO 方向 (切回接收)
+ * 供 chdev 字符设备 ioctl (CHDEV_IOC_TX_DRAIN) 调用 — 解决 GPIO 模式
+ * 释放延迟 100ms 导致无法接收从站应答的问题 */
+int ch9437_rs485_rs485_tx_drain(struct ch9437_port *port, int timeout_ms)
+{
+	int ret;
+
+	/* TNOW 硬件方向 (485-1) 不需要 */
+	if (port->rs485_mode != CH9437_RS485_GPIO)
+		return 0;
+
+	ret = ch9437_port_drained(port, timeout_ms);
+	if (ret == 0 && port->rs485_gpio_active) {
+		ch9437_gpio_out(port->chip, port->rs485_gpio, 0);
+		port->rs485_gpio_active = false;
+	}
+	return ret;
+}
+EXPORT_SYMBOL_GPL(ch9437_rs485_rs485_tx_drain);
+
 void ch9437_kick(struct ch9437_chip *chip)
 {
 	mod_delayed_work(system_wq, &chip->poll_work, 0);

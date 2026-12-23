@@ -156,6 +156,7 @@ int ch9437_reg_write(struct ch9437_chip *chip, u8 reg, const u8 *data, int len);
 int ch9437_reg_read(struct ch9437_chip *chip, u8 reg, u8 *buf, int len);
 int ch9437_set_baud(struct ch9437_chip *chip, int ch, unsigned int baud);
 int ch9437_port_drained(struct ch9437_port *port, int timeout_ms);
+int ch9437_rs485_rs485_tx_drain(struct ch9437_port *port, int timeout_ms);
 void ch9437_kick(struct ch9437_chip *chip);
 void ch9437_rs485_apply(struct ch9437_port *port, bool enable);
 void ch9437_int_port_opened(struct ch9437_port *port);

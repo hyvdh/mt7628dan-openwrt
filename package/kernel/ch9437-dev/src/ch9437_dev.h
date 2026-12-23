@@ -26,5 +26,6 @@ struct chdev_status {
 #define CHDEV_IOC_GET_STATUS	_IOR(CHDEV_IOC_MAGIC, 2, struct chdev_status)
 #define CHDEV_IOC_SET_BAUD	_IOW(CHDEV_IOC_MAGIC, 3, __u32)
 #define CHDEV_IOC_FLUSH		_IO(CHDEV_IOC_MAGIC, 4)
+#define CHDEV_IOC_TX_DRAIN	_IO(CHDEV_IOC_MAGIC, 5)
 
 #endif /* _CH9437_DEV_H */

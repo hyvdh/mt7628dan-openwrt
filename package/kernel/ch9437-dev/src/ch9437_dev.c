@@ -10,6 +10,10 @@
 
 #include "ch9437_dev.h"
 
+/* ch9437 core 层接口 (符号导出) */
+struct ch9437_port;
+extern int ch9437_rs485_rs485_tx_drain(struct ch9437_port *port, int timeout_ms);
+
 #define CHDEV_RX_FIFO_SIZE	8192
 #define CHDEV_MAX_DEVS		8
 #define CHDEV_MAX_WRITE		4096
@@ -186,6 +190,18 @@ static long chdev_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	case CHDEV_IOC_FLUSH:
 		kfifo_reset(&priv->rx_fifo);
 		return 0;
+
+	case CHDEV_IOC_TX_DRAIN: {
+		/* RS485 GPIO 方向 (485-2/ch6): 等物理发送完 + 立切接收
+		 * — poll 100ms 延迟导致错过从站应答的修复 */
+		struct serdev_controller *ctrl = priv->serdev->ctrl;
+		struct ch9437_port *port =
+			(struct ch9437_port *)serdev_controller_get_drvdata(ctrl);
+
+		if (!port)
+			return 0;
+		return ch9437_rs485_rs485_tx_drain(port, 50);
+	}
 	}
 
 	return -ENOTTY;
